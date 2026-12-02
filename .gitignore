@@ -224,3 +224,9 @@ __marimo__/
 
 results/*.csv
 data/*.csv
+
+# Keep the documented data snapshot in the repo (the brief allows a CSV with source and date)
+!data/bund_dataset.csv
+
+# macOS
+.DS_Store

@@ -1,7 +1,10 @@
 pandas
 numpy
+scipy
 statsmodels
 arch
 yfinance
 streamlit
+plotly
 matplotlib
+pytest
