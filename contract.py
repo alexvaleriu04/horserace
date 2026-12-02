@@ -1,6 +1,6 @@
 """Forecast contract: the one table every model hands to evaluation, the app and reproduce.py.
 
-Persons A and B produce forecasts in this format; Person C's code (app, plots, reproduce.py)
+Rob and Joe produce forecasts in this format; Alex's code (app, plots, reproduce.py)
 only ever reads this format. If a model's output passes `validate_forecasts`, it plugs in.
 
 Timing convention (matches data/bund_dataset.csv)
