@@ -1,0 +1,9 @@
+Sample end moved to 2026-11-25: Brent data end on 2026-11-24 (not yet published after that)
+Sample: 2012-01-02 to 2026-11-25, 3780 Bund trading days
+Scheduled ECB meetings in sample: 131; dummy = 1 on 131 days; meetings not on a Bund trading day: 0
+x1_d_ust10: 415 days equal to 0 (no change or market closed since previous origin)
+x2_d_bund2y: 952 days equal to 0 (no change or market closed since previous origin)
+x3_d_spread: 1 days equal to 0 (no change or market closed since previous origin)
+x4_d_vix: 86 days equal to 0 (no change or market closed since previous origin)
+x5_dln_brent: 89 days equal to 0 (no change or market closed since previous origin)
+Rows with any missing value: 0

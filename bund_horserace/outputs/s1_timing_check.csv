@@ -1,0 +1,7 @@
+variable,"corr(dy_t, x_t)","corr(dy_t, x_t+1)"
+x1_d_ust10,0.498,0.268
+x2_d_bund2y,0.002,0.75
+x3_d_spread,-0.07,-0.112
+x4_d_vix,-0.032,-0.061
+x5_dln_brent,0.082,0.065
+x6_ecb_meeting,0.038,-0.014
