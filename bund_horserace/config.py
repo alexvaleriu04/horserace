@@ -61,3 +61,14 @@ MEAN_PAIRS = (("ols", "arima"), ("ols_arx", "ols"))      # head-to-head DM tests
 VAR_MODELS = ("garch", "ewma")                           # main volatility race (benchmark: const_var)
 VAR_EXTENSIONS = ("garch_x",)                            # appendix only; set to () to drop GARCH-X entirely
 VAR_PAIRS = (("garch", "ewma"), ("garch_x", "garch"))
+
+# ------------------------------------------------------------------ app (app.py, game.py)
+APP_DATA_DIR = ROOT / "app_data"                 # NOT in outputs/: reproduce.py clears its output folder
+LEADERBOARD_PATH = APP_DATA_DIR / "leaderboard.csv"
+APP_MIN_EVAL_ORIGINS = 250        # brief: at least 250 daily out-of-sample forecasts
+GAME_ROUNDS = (5, 10, 20)         # rounds per game the player can choose
+GAME_DEFAULT_ROUNDS = 10
+GAME_SCHEME, GAME_H = "rolling", 1                # the game replays the main run's one-day forecasts
+GAME_HISTORY_DAYS = 60            # days of history shown before each forecast origin
+GAME_CALL_RANGE = (-25, 25)       # allowed player call in bp (daily changes are whole bp)
+REGIMES = ("Calm", "Normal", "Stormy")            # terciles of |dy| on the estimation window

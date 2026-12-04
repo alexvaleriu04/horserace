@@ -23,6 +23,26 @@ python reproduce.py --eval-share 0.25 --out outputs/eval25
 python reproduce.py --eval-share 0.30 --out outputs/eval30
 ```
 Each run re-selects ARIMA/GARCH on its own estimation window, so every option stays a genuine out-of-sample exercise.
+(The eval25 run duplicates the main run in `outputs/`, so it is optional.)
+
+Python 3.13 or 3.14. Python 3.15 is not supported by the pinned pandas 3.0.5 (no ready-made package).
+
+## The app
+
+```bash
+streamlit run app.py             # needs the main run in outputs/; extra splits are picked up automatically
+python -m pytest -q              # tests: game logic, and the app reproduces reproduce.py's scoreboards
+```
+
+| Tab | What it does |
+|---|---|
+| Play | "Follow the Sun": at 07:00 on a real evaluation-window day the player sees the yield up to yesterday and the overnight dashboard (US 10y, VIX, Brent, Bund 2y, spread, ECB decision), calls today's change in bp and a volatility regime (Calm / Normal / Stormy = terciles of \|Δy\| on the estimation window), and is scored against OLS, ARIMA, GARCH and the random walk. 5, 10 or 20 rounds; Hard mode hides the dashboard. End screen: RMSE vs the random walk, a Diebold-Mariano "was it skill?" test with the chance that even OLS would pass in so few rounds, and a leaderboard (`app_data/leaderboard.csv`). |
+| Analyst | Evaluation split (20/25/30%, one reproduce.py run each), window scheme, horizon, and the number of most recent forecasts evaluated (250 up to the full window). Scoreboards, DM and Clark-West tests, forecast and cumulative-loss plots and the day-after-ECB breakdown are recomputed with `evaluation.py`; at the full window the app confirms they are identical to `reproduce.py`'s CSVs. |
+| Data | The series with the evaluation window, descriptive statistics, ADF/KPSS, correlations, VIF and the timing check. |
+
+`app.py` reads reproduce.py's output folders and calls `evaluation.py`; it contains no model code. Game logic (regimes,
+scoring, the skill test) is in `game.py`; app settings are in the app section of `config.py`. A shorter evaluation window
+is the most recent part of the same real-time forecasts, so it is still genuinely out of sample.
 
 ## What reproduce.py does, in order
 
