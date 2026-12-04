@@ -6,7 +6,7 @@ import config as cfg
 
 def load_data(path=cfg.DATA_PATH) -> pd.DataFrame:
     df = pd.read_csv(path, parse_dates=["date"], index_col="date").sort_index()
-    needed = [cfg.LEVEL, cfg.TARGET, *cfg.X_COLS]
+    needed = [cfg.LEVEL, cfg.TARGET, cfg.ECB_MEETING, *[c for c in cfg.X_COLS if c != cfg.ECB]]
     missing = [c for c in needed if c not in df.columns]
     if missing:
         raise ValueError(f"Dataset is missing columns: {missing}")
@@ -16,7 +16,11 @@ def load_data(path=cfg.DATA_PATH) -> pd.DataFrame:
     gap = (df[cfg.LEVEL].diff() * 100 - df[cfg.TARGET]).iloc[1:].abs().max()
     if gap > 1e-8:
         raise ValueError(f"dy_bp does not match 100 * diff(y10) (max gap {gap})")
-    # own lag for the OLS-ARX variant; row 0 has no lag and is skipped by that model
+    # ECB dummy timing: the Bundesbank fixes its reference prices around noon, but the ECB announces at
+    # 13:45 CET (14:15 since July 2022), so a decision on day t shows up in dy on the NEXT Bund trading day.
+    # The day-after dummy is known at the 07:00 origin (the meeting calendar is published in advance).
+    df[cfg.ECB] = df[cfg.ECB_MEETING].shift(1).fillna(0)
+    # own lag for the OLS-with-own-lag variant; row 0 has no lag and is skipped by that model
     df[cfg.LAG] = df[cfg.TARGET].shift(1)
     return df
 

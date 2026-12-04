@@ -5,3 +5,4 @@ statsmodels==0.15.0
 arch==9.0.0
 openpyxl==3.1.5
 matplotlib==3.11.2
+python-docx==1.2.0

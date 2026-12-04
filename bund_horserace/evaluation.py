@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+import config as cfg
+
 
 # ---------------------------------------------------------------- losses
 def squared_error(actual, f):
@@ -27,21 +29,26 @@ def qlike(proxy, sigma2):
 
 # ---------------------------------------------------------------- long-run variance
 def long_run_variance(d, lags: int) -> float:
-    """HAC variance of the mean of d. Rectangular kernel with h-1 lags (DM 1995);
-    falls back to Bartlett (Newey-West) weights if the result is not positive."""
+    """Newey-West (Bartlett kernel) long-run variance of d with bandwidth `lags`.
+    For the DM test the bandwidth is h - 1 (Lecture 12, slide 28):
+        LRV = gamma_0 + 2 * sum_{k=1}^{h-1} (1 - k/h) * gamma_k
+    The Bartlett weights guarantee LRV >= 0. With h = 1 there are no lags and LRV = gamma_0."""
     d = np.asarray(d, float) - np.mean(d)
     P = len(d)
-    gamma = [d @ d / P] + [d[k:] @ d[:-k] / P for k in range(1, lags + 1)]
-    lrv = gamma[0] + 2 * sum(gamma[1:])
-    if lrv <= 0:
-        lrv = gamma[0] + 2 * sum((1 - k / (lags + 1)) * gamma[k] for k in range(1, lags + 1))
+    lrv = d @ d / P                                          # gamma_0
+    for k in range(1, lags + 1):
+        gamma_k = d[k:] @ d[:-k] / P
+        lrv += 2 * (1 - k / (lags + 1)) * gamma_k
     return lrv
 
 
 # ---------------------------------------------------------------- tests
-def diebold_mariano(loss_model, loss_bench, h: int = 1, hln: bool = True):
-    """DM test of equal predictive accuracy, with the Harvey-Leybourne-Newbold
-    small-sample correction and Student-t(P-1) critical values. Two-sided p-value."""
+def diebold_mariano(loss_model, loss_bench, h: int = 1, hln: bool = cfg.DM_HLN):
+    """Diebold-Mariano test of equal predictive accuracy (Lecture 12, slides 27-28).
+    d_t = L(model) - L(bench);  S = mean(d) / sqrt(LRV / P)  ~  N(0,1) under H0;
+    reject at 5% if |S| > 1.96. Two-sided p-value.
+    hln=True adds the Harvey-Leybourne-Newbold small-sample correction with t(P-1)
+    critical values (robustness check only; with P ~ 945 it changes nothing)."""
     d = np.asarray(loss_model) - np.asarray(loss_bench)
     P = len(d)
     dm = d.mean() / np.sqrt(long_run_variance(d, h - 1) / P)
@@ -162,11 +169,11 @@ def variance_scoreboard(vf: pd.DataFrame, h: int, models, pairs=(), bench="const
 
 def release_day_breakdown(fc: pd.DataFrame, vf: pd.DataFrame, ecb: pd.Series,
                           mean_models, var_models) -> pd.DataFrame:
-    """Losses on ECB meeting days vs all other days (h = 1 forecasts).
+    """Losses on days after an ECB decision vs all other days (h = 1 forecasts).
     Mean race: RMSE. Variance race: mean QLIKE. Few meeting days -> descriptive only."""
     d = ecb.reindex(fc.index).astype(bool)
     out = {}
-    for label, mask in (("ECB days", d), ("other days", ~d)):
+    for label, mask in (("day after ECB decision", d), ("other days", ~d)):
         row = {"n days": int(mask.sum())}
         for m in ("rw", *mean_models):
             if m in fc:

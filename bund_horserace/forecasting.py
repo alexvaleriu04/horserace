@@ -6,7 +6,8 @@ come from the estimation-window analysis and are frozen here.
 
 Mean race entrants   : rw (benchmark), ols, ols_arx, arima (BIC order), arma11 (sensitivity),
                        arima_garch (AR mean with GARCH errors, from variance_forecasts)
-Variance race entrants: const_var (benchmark), roll20, garch (BIC spec), garch_x (ECB dummy)
+Variance race entrants: const_var (benchmark), ewma (RiskMetrics), garch (BIC spec);
+                       garch_x (ECB dummy in the variance) as an appendix extension
 """
 import warnings
 
@@ -87,6 +88,17 @@ def mean_forecasts(df, R, h=1, scheme="rolling", window=cfg.ROLL_WINDOW,
 
 
 # ---------------------------------------------------------------- volatility race
+def ewma_variance(dy: np.ndarray, lam: float = cfg.EWMA_LAMBDA, init_obs: int = 20) -> np.ndarray:
+    """RiskMetrics EWMA (Lecture 11, slide 38):  sigma2_t = lam * sigma2_{t-1} + (1 - lam) * dy_{t-1}^2.
+    sigma2_t uses only data up to t-1, so it is a genuine forecast for day t (no parameters to estimate,
+    no look-ahead). Initialised with the variance of the first `init_obs` days."""
+    s2 = np.empty(len(dy))
+    s2[0] = dy[:init_obs].var(ddof=1)
+    for t in range(1, len(dy)):
+        s2[t] = lam * s2[t - 1] + (1 - lam) * dy[t - 1] ** 2
+    return s2
+
+
 def variance_forecasts(df, R, h=1, scheme="rolling", window=cfg.ROLL_WINDOW,
                        garch_spec=None, ar_lags=0, include_garch_x=True,
                        refit_every=cfg.GARCH_REFIT_EVERY, seed=cfg.SEED):
@@ -100,6 +112,7 @@ def variance_forecasts(df, R, h=1, scheme="rolling", window=cfg.ROLL_WINDOW,
 
     dy = df[cfg.TARGET].to_numpy(float)
     D = df[cfg.ECB].to_numpy(float)
+    ewma = ewma_variance(dy)
     Yh = h_step_target(df[cfg.TARGET], h).to_numpy(float)
     n = len(df)
 
@@ -123,7 +136,7 @@ def variance_forecasts(df, R, h=1, scheme="rolling", window=cfg.ROLL_WINDOW,
 
         row = {"proxy": Yh[t] ** 2,
                "const_var": h * y_win.var(ddof=1),
-               "roll20": h * dy[t - 20:t].var(ddof=1),
+               "ewma": h * ewma[t],                     # EWMA forecast is flat across horizons
                "garch": f.variance.to_numpy()[-1].sum(),
                "arima_garch_mean": f.mean.to_numpy()[-1].sum()}
 

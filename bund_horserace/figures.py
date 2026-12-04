@@ -14,16 +14,16 @@ import config as cfg
 
 COLORS = {"actual": "#4d4d4d", "rw": "#999999", "ols": "#1f5c99", "ols_arx": "#5b9bd5",
           "arima": "#c0504d", "arma11": "#e69191", "arima_garch": "#8064a2",
-          "garch": "#1f5c99", "garch_x": "#5b9bd5", "roll20": "#c0504d", "const_var": "#999999"}
+          "garch": "#1f5c99", "garch_x": "#5b9bd5", "ewma": "#c0504d", "const_var": "#999999"}
 LABELS = {"ols": "OLS", "ols_arx": "OLS + own lag", "arima": "ARIMA (BIC)", "arma11": "ARMA(1,1)",
           "arima_garch": "ARIMA-GARCH", "garch": "GARCH", "garch_x": "GARCH-X (ECB)",
-          "roll20": "20-day rolling var", "const_var": "Constant variance", "rw": "Random walk"}
+          "ewma": "EWMA (λ = 0.94)", "const_var": "Constant variance", "rw": "Random walk"}
 
 
 def _save(fig, name):
     cfg.FIG_DIR.mkdir(parents=True, exist_ok=True)
     path = cfg.FIG_DIR / f"{name}.png"
-    fig.savefig(path, dpi=150, bbox_inches="tight")
+    fig.savefig(path, dpi=300, bbox_inches="tight")
     return path
 
 
@@ -132,6 +132,8 @@ def fig_cumulative(cum, tag):
     ax1, ax2 = fig.subplots(2, 1, sharex=True)
     for col in cum.columns:
         kind, m = col.split("_", 1)
+        if m in cfg.VAR_EXTENSIONS:          # appendix models are kept out of the main figure
+            continue
         ax = ax1 if kind == "mean" else ax2
         ax.plot(cum.index, cum[col], color=COLORS.get(m), lw=1.2, label=LABELS.get(m, m))
     ax1.set_title(f"Mean race: cumulative SE(random walk) − SE(model)  ({tag})")
@@ -149,7 +151,7 @@ def fig_variance(vf, tag, last=500):
     fig = Figure(figsize=(10, 4))
     ax = fig.subplots()
     ax.plot(sub.index, np.sqrt(sub["proxy"]), color="#cccccc", lw=0.6, label="|Actual change|")
-    for m in ("garch", "garch_x", "const_var"):
+    for m in ("garch", "ewma", "const_var"):
         if m in sub:
             ax.plot(sub.index, np.sqrt(sub[m]), color=COLORS[m], lw=1.2, label=LABELS[m])
     ax.set_ylabel("bp")

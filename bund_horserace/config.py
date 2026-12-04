@@ -2,11 +2,11 @@
 
 Timing convention (set by data.py, verified in data_io.check_timing()):
     Row t holds the forecast origin at 07:00 Dublin time on Bund trading day t.
-    - dy_bp[t]  = y10[t] - y10[t-1]          (target, basis points)
+    - dy_bp[t]  = y10[t] - y10[t-1]  (target, bp). Bundesbank yields come from reference prices fixed
+                  around NOON, so dy is a noon-to-noon change.
     - x*_[t]    = information known at 07:00 on day t
-                  (US/oil/VIX moves up to the previous US close, Bund 2y and
-                  euro spread moves up to the previous European close,
-                  ECB meeting dummy for day t - known in advance)
+                  (US/oil/VIX moves up to the previous US close, Bund 2y and spread moves up to the
+                  previous day, and the day-after-ECB-decision dummy, known from the published calendar)
     So y_t is regressed on x_t from the SAME row. Do not lag the regressors again.
 """
 from pathlib import Path
@@ -14,29 +14,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "bund_dataset.csv"
 OUTPUT_DIR = ROOT / "outputs"
-FIG_DIR = OUTPUT_DIR / "figures"
+FIG_DIR = OUTPUT_DIR / "figures"     # both are re-pointed by reproduce.py --out (one folder per run)
 
 # ------------------------------------------------------------------ variables
 LEVEL = "y10"                     # 10y Bund yield, % p.a.
 TARGET = "dy_bp"                  # daily change, bp
 LAG = "dy_lag1"                   # yesterday's change (created in data_io.load_data)
-ECB = "x6_ecb_meeting"            # scheduled ECB decision day dummy
+ECB_MEETING = "x6_ecb_meeting"    # raw column: 1 on scheduled ECB decision days (from data.py)
+ECB = "x6_ecb_dayafter"           # dummy USED in the models: 1 on the Bund day AFTER a scheduled decision.
+                                  # Bundesbank reference prices are fixed around noon; the ECB announces at
+                                  # 13:45/14:15 CET, so a decision on day t enters dy on the next Bund day.
+                                  # Built in data_io.load_data; known in advance from the published calendar.
 X_COLS = [
     "x1_d_ust10",                 # US 10y change, bp
     "x2_d_bund2y",                # Bund 2y change, bp
     "x3_d_spread",                # euro all-issuers minus AAA 10y spread change, bp
     "x4_d_vix",                   # VIX change, index points
     "x5_dln_brent",               # Brent log return, %
-    ECB,                          # 1 on scheduled ECB decision days
+    ECB,                          # 1 on the Bund day after a scheduled ECB decision
 ]
 X_COLS_ARX = X_COLS + [LAG]       # OLS variant with the own lag
 
 # ------------------------------------------------------------------ design
 EVAL_SHARE = 0.25                 # last 25% of rows = evaluation window
-ROLL_WINDOW = 1250                # rolling window length (~5 trading years), fixed a priori
+ROLL_WINDOW = 1890                # rolling window = 0.5T (course rule of thumb 0.5T-0.75T, Lecture 12 slide 47)
 HORIZONS = (1, 5)
 SCHEMES = ("rolling", "recursive")
-WINDOW_SENSITIVITY = (750, 1250, 1750)   # robustness only - never used to choose the window
+WINDOW_SENSITIVITY = (1250, 1890, 2500)  # robustness only - never used to choose the window
 
 # ------------------------------------------------------------------ models
 ARIMA_MAX_P = 2
@@ -46,10 +50,14 @@ ARIMA_REFIT_EVERY = 5             # re-estimate every k origins, re-filter daily
 GARCH_REFIT_EVERY = 20            # same idea for GARCH and GARCH-X
 EGARCH_SIMS = 1000                # simulation draws for EGARCH h > 1 forecasts
 HAC_LAGS_INSAMPLE = 5             # Newey-West lags for in-sample OLS inference
+EWMA_LAMBDA = 0.94                # RiskMetrics EWMA volatility benchmark (Lecture 11 slide 38)
+DM_HLN = False                    # False = course DM test: N(0,1), Newey-West LRV with bandwidth h-1 (Lecture 12)
+                                  # True  = add the Harvey-Leybourne-Newbold small-sample correction, t(P-1)
 SEED = 41660
 
 # ------------------------------------------------------------------ entrants
 MEAN_MODELS = ("ols", "ols_arx", "arima", "arma11", "arima_garch")
 MEAN_PAIRS = (("ols", "arima"), ("ols_arx", "ols"))      # head-to-head DM tests
-VAR_MODELS = ("garch", "garch_x", "roll20")
-VAR_PAIRS = (("garch_x", "garch"),)
+VAR_MODELS = ("garch", "ewma")                           # main volatility race (benchmark: const_var)
+VAR_EXTENSIONS = ("garch_x",)                            # appendix only; set to () to drop GARCH-X entirely
+VAR_PAIRS = (("garch", "ewma"), ("garch_x", "garch"))
