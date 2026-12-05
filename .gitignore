@@ -230,3 +230,6 @@ data/*.csv
 
 # macOS
 .DS_Store
+
+# App leaderboard (local to each machine)
+bund_horserace/app_data/
