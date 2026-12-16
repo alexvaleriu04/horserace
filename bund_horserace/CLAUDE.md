@@ -45,6 +45,9 @@ their request.
 | `figures.py` | All figures (matplotlib OO API, 300 dpi) to `outputs/figures/` |
 | `report_tables.py` | Step 12: 13 formatted tables + appendix A1-A2 (GARCH-X) to `results_book.xlsx` and `report_tables.docx` (+ figures) |
 | `reproduce.py` | Steps 1–12 in report order; `--quick` (rolling, h = 1), `--eval-share`, `--window` |
+| `app.py` | Streamlit app: Trading Day (game), Research Desk (evaluation window/horizon/split controls), Data Room; reads outputs/, calls `evaluation.py` |
+| `game.py` / `ui.py` | Game logic (regimes, scoring, race standings, demo days, skill test) / presentation only (CSS, race track, cards) |
+| `tests/` | `python -m pytest -q`: timing/alignment checks, game logic, app reproduces reproduce.py |
 | `data/` | `bund_dataset.csv` (input), `SOURCES.md`, `cleaning_log.txt` |
 
 Run: `python reproduce.py` (~4 min) or, in Spyder, `%cd` to the folder then `%run reproduce.py`.

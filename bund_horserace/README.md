@@ -36,12 +36,15 @@ python -m pytest -q              # tests: game logic, and the app reproduces rep
 
 | Tab | What it does |
 |---|---|
-| Play | "Follow the Sun": at 07:00 on a real evaluation-window day the player sees the yield up to yesterday and the overnight dashboard (US 10y, VIX, Brent, Bund 2y, spread, ECB decision), calls today's change in bp and a volatility regime (Calm / Normal / Stormy = terciles of \|Δy\| on the estimation window), and is scored against OLS, ARIMA, GARCH and the random walk. 5, 10 or 20 rounds; Hard mode hides the dashboard. End screen: RMSE vs the random walk, a Diebold-Mariano "was it skill?" test with the chance that even OLS would pass in so few rounds, and a leaderboard (`app_data/leaderboard.csv`). |
-| Analyst | Evaluation split (20/25/30%, one reproduce.py run each), window scheme, horizon, and the number of most recent forecasts evaluated (250 up to the full window). Scoreboards, DM and Clark-West tests, forecast and cumulative-loss plots and the day-after-ECB breakdown are recomputed with `evaluation.py`; at the full window the app confirms they are identical to `reproduce.py`'s CSVs. |
-| Data | The series with the evaluation window, descriptive statistics, ADF/KPSS, correlations, VIF and the timing check. |
+| Trading Day (game) | "Follow the Sun": at 07:00 on a real evaluation-window day the player sees the yield up to yesterday and the overnight dashboard (US 10y, VIX, Brent, Bund 2y, spread, ECB decision), calls today's change in bp and a volatility regime (Calm / Normal / Stormy = terciles of \|Δy\| on the estimation window), and is scored against OLS, ARIMA, GARCH and the random walk. 5, 10 or 20 rounds; Hard mode hides the dashboard. An animated race track with a standings overlay shows the running score after every round: each horse's lead over the random walk is its cumulative squared-error gain, the game version of the cumulative loss differential. Demo mode replays 5 fixed, rule-chosen days (for presentations). End screen: RMSE vs the random walk, a Diebold-Mariano "was it skill?" test with the chance that even OLS would pass in so few rounds, and a leaderboard (`app_data/leaderboard.csv`). |
+| Research Desk | Headline cards for the winner of each race, then evaluation split (20/25/30%, one reproduce.py run each), window scheme, horizon, and the number of most recent forecasts evaluated (250 up to the full window). Scoreboards, DM and Clark-West tests, forecast and cumulative-loss plots and the day-after-ECB breakdown are recomputed with `evaluation.py`; at the full window the app confirms they are identical to `reproduce.py`'s CSVs. |
+| Data Room | The series with the evaluation window, descriptive statistics, ADF/KPSS, correlations, VIF and the timing check. |
 
 `app.py` reads reproduce.py's output folders and calls `evaluation.py`; it contains no model code. Game logic (regimes,
-scoring, the skill test) is in `game.py`; app settings are in the app section of `config.py`. A shorter evaluation window
+scoring, the race standings, demo days, the skill test) is in `game.py`; the look (CSS theme, title screen, race
+track, cards) is in `ui.py` and `.streamlit/config.toml`; app settings are in the app section of `config.py`. The pixel fonts
+(Press Start 2P, VT323, Share Tech Mono) are bundled in `static/fonts/` under the SIL Open Font Licence, so the app looks the
+same offline. A shorter evaluation window
 is the most recent part of the same real-time forecasts, so it is still genuinely out of sample.
 
 ## What reproduce.py does, in order
