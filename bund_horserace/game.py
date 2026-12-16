@@ -127,3 +127,54 @@ def chance_of_passing(dm_full: float, p_full: int, rounds: int, alpha: float = 0
     mu = abs(dm_full) / np.sqrt(p_full) * np.sqrt(rounds)
     crit = stats.t.ppf(1 - alpha / 2, df=rounds - 1)
     return float(stats.norm.cdf(mu - crit) + stats.norm.cdf(-mu - crit))
+
+
+# ---------------------------------------------------------------- the race (running score)
+FORECASTERS = ("You", "OLS", "ARIMA", "Random walk")
+
+
+def race_standings(results: list[dict]) -> pd.DataFrame:
+    """Running score after the rounds played so far, one row per forecaster, best first.
+
+    'Lead' is the cumulative squared-error gain over the random walk, sum(e_RW^2 - e_k^2), in bp^2:
+    the game version of the cumulative loss differential in the Analyst tab (positive = ahead of
+    the random walk). It sets each horse's position on the track."""
+    if not results:
+        return pd.DataFrame({"Lead (bp²)": 0.0, "RMSE (bp)": np.nan}, index=list(FORECASTERS))
+    se = pd.DataFrame([r["sq_err"] for r in results])[list(FORECASTERS)]
+    out = pd.DataFrame({"Lead (bp²)": (se["Random walk"].sum() - se.sum()),
+                        "RMSE (bp)": np.sqrt(se.mean())})
+    return out.sort_values(["Lead (bp²)", "RMSE (bp)"], ascending=[False, True])
+
+
+def round_winners(result: dict) -> list[str]:
+    """Forecaster(s) with the smallest squared error in one round."""
+    best = min(result["sq_err"].values())
+    return [k for k, v in result["sq_err"].items() if np.isclose(v, best)]
+
+
+# ---------------------------------------------------------------- demo mode
+def demo_origins(fc: pd.DataFrame, df: pd.DataFrame, n: int = 5) -> list[pd.Timestamp]:
+    """Fixed, varied forecast origins for presentations (the same every time), chosen by rule from
+    the evaluation window: the biggest overnight US move, a volatile day after an ECB decision,
+    a calm day, the largest Bund move, and a day on which OLS called the wrong direction."""
+    ev_df = df.loc[fc.index]
+    picks: list[pd.Timestamp] = []
+
+    def add(candidates: pd.Index) -> None:
+        for d in candidates:
+            if d not in picks:
+                picks.append(d)
+                return
+
+    add(ev_df["x1_d_ust10"].abs().sort_values(ascending=False).index)
+    add(ev_df[(ev_df[cfg.ECB] == 1)][cfg.TARGET].abs().sort_values(ascending=False).index)
+    add(ev_df[(ev_df[cfg.TARGET] == 0)]["x1_d_ust10"].abs().sort_values().index)
+    add(ev_df[cfg.TARGET].abs().sort_values(ascending=False).index)
+    wrong = fc[(np.sign(fc["ols"]) != np.sign(fc["actual"])) & (fc["actual"].abs() >= 6)]
+    add(wrong["actual"].abs().sort_values(ascending=False).index)
+    for d in fc.index:                                   # top up if a rule found nothing
+        if len(picks) >= n:
+            break
+        add(pd.Index([d]))
+    return sorted(picks[:n])

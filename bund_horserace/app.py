@@ -32,12 +32,14 @@ import config as cfg
 import data_io
 import evaluation as ev
 import game
+import ui
 from figures import COLORS, LABELS
 
 OUT = cfg.OUTPUT_DIR
 VAR_ALL = tuple(cfg.VAR_MODELS) + tuple(cfg.VAR_EXTENSIONS)
 LABELS = {**LABELS, "actual": "Actual"}
 st.set_page_config(page_title="Follow the Sun: Bund horserace", page_icon="☀️", layout="wide")
+st.markdown(ui.CSS, unsafe_allow_html=True)
 
 
 # =============================================================================== data access
@@ -245,18 +247,21 @@ except Exception as exc:                                         # missing or in
 MAIN = str(OUT) if str(OUT) in RUNS.values() else next(iter(RUNS.values()))
 R_MAIN = split_of(MAIN, len(DF))
 
-st.title("☀️ Follow the Sun: the Bund forecasting horserace")
-st.caption("Daily change in the German 10-year Bund yield, 2012–2026. Every forecast is made at 07:00 Dublin "
-           "time, once the overnight news from New York is in, and is genuinely out of sample.")
-tab_play, tab_analyst, tab_data = st.tabs(["🎮 Play", "📊 Analyst", "🗂️ Data"])
+PAGES = {"☀️ Trading Day": "play", "📊 Research Desk": "analyst", "🗂️ Data Room": "data"}
+nav_l, nav_r = st.columns([3, 2])
+nav_l.markdown("#### 🏇 The Bund Forecasting Horserace")
+choice = nav_r.segmented_control("Go to", list(PAGES), default=list(PAGES)[0], key="page",
+                                 label_visibility="collapsed")
+PAGE = PAGES.get(choice or list(PAGES)[0])
 
 
 # =============================================================================== PLAY
-def new_game(name: str, rounds: int, mode: str) -> None:
+def new_game(name: str, rounds: int, mode: str, demo: bool = False) -> None:
     fc, _ = load_run(MAIN, cfg.GAME_SCHEME, cfg.GAME_H)
-    st.session_state.g = {"name": name.strip()[:20] or "Anonymous", "rounds": rounds, "mode": mode,
-                          "origins": game.draw_origins(fc.index, rounds), "i": 0, "results": [],
-                          "phase": "call", "saved": False}
+    origins = game.demo_origins(fc, DF, cfg.GAME_DEMO_ROUNDS) if demo else game.draw_origins(fc.index, rounds)
+    st.session_state.g = {"name": name.strip()[:20], "rounds": len(origins), "mode": mode,
+                          "origins": origins, "i": 0, "results": [], "phase": "call", "saved": False,
+                          "demo": demo, "rounds_chosen": rounds}
 
 
 def save_leaderboard(g: dict, mean_tab: pd.DataFrame, reg_tab: pd.DataFrame) -> str | None:
@@ -277,7 +282,7 @@ def save_leaderboard(g: dict, mean_tab: pd.DataFrame, reg_tab: pd.DataFrame) -> 
     return None
 
 
-with tab_play:
+if PAGE == "play":
     if (cfg.GAME_SCHEME, cfg.GAME_H) not in run_combos(MAIN):
         st.warning(f"The game needs the {cfg.GAME_SCHEME}, h = {cfg.GAME_H} forecasts. Run `python reproduce.py`.")
     else:
@@ -287,96 +292,160 @@ with tab_play:
         regime_help = f"Calm: |Δy| ≤ {q1} bp · Normal: {q1 + 1}–{q2} bp · Stormy: ≥ {q2 + 1} bp"
         g = st.session_state.get("g")
 
+        def hits_so_far(results: list[dict]) -> dict[str, int]:
+            return {k: sum(r["regime_hit"][k] for r in results) for k in ("You", "GARCH", "Constant variance")}
+
         if g is None:
-            st.subheader("You are a junior rates trader on a Dublin desk")
+            st.markdown(ui.hero("07:00, Dublin. New York has closed. Can you beat the models?"),
+                        unsafe_allow_html=True)
             st.markdown(
-                f"Each round drops you at **07:00 on a real trading day** between {fc_g.index[0]:%B %Y} and "
-                f"{fc_g.index[-1]:%B %Y}. You see the Bund yield up to yesterday and the **overnight dashboard**: "
-                "what happened in New York after Europe closed. Call today's change in the 10-year Bund yield "
-                "(from yesterday's noon fixing to today's) and how volatile the day will be, then see how the "
-                "econometric models did on the same day.")
-            st.info(f"Volatility regimes are the terciles of |Δy| in the estimation window: {regime_help}.")
+                f"You are a junior rates trader on a Dublin desk. Each round drops you at **07:00 on a real trading "
+                f"day** between {fc_g.index[0]:%B %Y} and {fc_g.index[-1]:%B %Y}. You see the Bund yield up to "
+                "yesterday and the **overnight dashboard**: what happened in New York after Europe closed. Call "
+                "today's change in the 10-year Bund yield (noon fixing to noon fixing) and how wild the day will be. "
+                "Then watch the race: **you** against **OLS**, **ARIMA** and the **random walk**, which always "
+                "says 'no change'.")
+            st.info(f"🏇 Your horse moves ahead of the random walk when your forecasts are closer than its "
+                    f"'no change' guess: the lead is the cumulative squared-error gain, the same loss differential "
+                    f"the Research Desk plots. Volatility regimes: {regime_help}.")
             with st.form("setup"):
                 c1, c2, c3 = st.columns(3)
-                name = c1.text_input("Your name (for the leaderboard)", max_chars=20)
+                name = c1.text_input("Trader name (required, for the leaderboard)", max_chars=20,
+                                     placeholder="e.g. Alex")
                 rounds = c2.radio("Rounds", cfg.GAME_ROUNDS, horizontal=True,
                                   index=cfg.GAME_ROUNDS.index(cfg.GAME_DEFAULT_ROUNDS))
                 mode = c3.radio("Mode", ["Standard", "Hard (chart only)"], horizontal=True,
                                 help="Hard mode hides the overnight dashboard: you see only the price history, "
                                      "like ARIMA, which uses only the yield's own past.")
-                if st.form_submit_button("Start game", type="primary"):
-                    new_game(name, rounds, mode)
-                    st.rerun()
+                demo = st.checkbox(f"Demo mode: {cfg.GAME_DEMO_ROUNDS} fixed, eventful days (same every time)",
+                                   help="For presentations: the biggest overnight US move, a volatile day after an "
+                                        "ECB decision, a calm day, the largest Bund move, and a day OLS got wrong.")
+                if st.form_submit_button("🔔 Open the trading day", type="primary"):
+                    if not name.strip():
+                        st.error("Enter a trader name first (at least one character).")
+                    else:
+                        new_game(name, rounds, mode, demo)
+                        st.rerun()
 
         elif g["phase"] in ("call", "reveal"):
             origin = g["origins"][g["i"]]
             pos = DF.index.get_loc(origin)
+            done = g["results"]
+            prev = game.race_standings(done[:-1]) if g["phase"] == "reveal" and done else None
+            st.markdown(ui.race_track(game.race_standings(done), prev, len(done), g["rounds"],
+                                      hits_so_far(done) if done else None, uid=f"{g['i']}{g['phase'][0]}"),
+                        unsafe_allow_html=True)
             st.subheader(f"Round {g['i'] + 1} of {g['rounds']} · 07:00, {origin:%A %d %B %Y}")
             left, right = st.columns([3, 2])
             hist = DF.iloc[max(0, pos - cfg.GAME_HISTORY_DAYS):pos]
-            fig = line_fig("Bund 10y yield up to yesterday's fixing", "%", height=320)
+            fig = line_fig("Bund 10y yield up to yesterday's fixing", "%", height=300)
             fig.add_scatter(x=hist.index, y=hist[cfg.LEVEL], mode="lines", name="10y yield",
-                            line=dict(color=COLORS["ols"]))
-            left.plotly_chart(fig, key=f"hist_{g['i']}")
+                            line=dict(color=cfg.APP_COLORS["You"], width=2.5))
+            left.plotly_chart(ui.style_fig(fig), key=f"hist_{g['i']}", theme=None)
             row = DF.iloc[pos]
             with right:
                 st.markdown(f"**Yesterday's Bund change:** {bp(DF[cfg.TARGET].iloc[pos - 1])}")
                 if g["mode"] == "Standard":
-                    st.markdown("**Overnight dashboard**")
+                    st.markdown("**🌙 Overnight dashboard**")
                     m1, m2 = st.columns(2)
-                    m1.metric("US 10y, overnight", bp(row["x1_d_ust10"]))
-                    m2.metric("VIX, overnight", f"{row['x4_d_vix']:+.2f}")
-                    m1.metric("Brent oil", f"{row['x5_dln_brent']:+.2f} %")
-                    m2.metric("Bund 2y, yesterday", bp(row["x2_d_bund2y"]))
-                    m1.metric("Euro sovereign spread, yesterday", f"{row['x3_d_spread']:+.1f} bp")
+                    m1.metric("🇺🇸 US 10y, overnight", bp(row["x1_d_ust10"]))
+                    m2.metric("🎢 VIX, overnight", f"{row['x4_d_vix']:+.2f}")
+                    m1.metric("🛢️ Brent oil", f"{row['x5_dln_brent']:+.2f} %")
+                    m2.metric("🇩🇪 Bund 2y, yesterday", bp(row["x2_d_bund2y"]))
+                    m1.metric("🇪🇺 Spread, yesterday", f"{row['x3_d_spread']:+.1f} bp")
                     ecb = ("yesterday" if row[cfg.ECB] == 1 else "today" if row[cfg.ECB_MEETING] == 1 else "none")
-                    m2.metric("ECB decision", ecb,
+                    m2.metric("🏦 ECB decision", ecb,
                               help="The Bundesbank fixes yields around noon and the ECB announces in the early "
                                    "afternoon, so a decision YESTERDAY moves TODAY's fixing; one today moves "
                                    "tomorrow's.")
                 else:
-                    st.caption("Hard mode: overnight dashboard hidden.")
+                    st.caption("Hard mode: overnight dashboard hidden. Only the chart, like ARIMA.")
 
             if g["phase"] == "call":
                 with st.form(f"call_{g['i']}"):
                     c1, c2 = st.columns(2)
-                    call = c1.slider("Your call: today's change (bp)", *cfg.GAME_CALL_RANGE, value=0, step=1)
-                    reg = c2.radio("Volatility regime", cfg.REGIMES, index=1, horizontal=True, help=regime_help)
-                    if st.form_submit_button("Lock in my call", type="primary"):
+                    call = int(c1.number_input("📈 Your call: today's change (bp)", *cfg.GAME_CALL_RANGE, value=0,
+                                               step=1, format="%d",
+                                               help="Type a whole number of basis points or use − / +. "
+                                                    "Negative = yields fall."))
+                    reg = c2.radio("🌪️ Volatility regime", cfg.REGIMES, index=1, horizontal=True, help=regime_help)
+                    if st.form_submit_button("🔒 Lock in my call", type="primary"):
                         g["results"].append(game.score_round(call, reg, origin, fc_g, vf_g, thr))
                         g["phase"] = "reveal"
+                        g["celebrated"] = False
                         st.rerun()
             else:
-                r = g["results"][-1]
-                st.markdown(f"### Today the Bund moved **{bp(r['actual'])}** · regime **{r['true_regime']}**")
+                r = done[-1]
+                winners = game.round_winners(r)
+                if winners == ["You"]:
+                    mood, verdict = "win", "🏆 You were the closest forecaster today!"
+                elif "You" in winners:
+                    mood, verdict = "mid", f"You tied for closest with {', '.join(w for w in winners if w != 'You')}."
+                elif r["sq_err"]["You"] < r["sq_err"]["Random walk"]:
+                    mood, verdict = "mid", f"You beat the random walk; closest: {', '.join(winners)}."
+                else:
+                    mood, verdict = "lose", f"Closest today: {', '.join(winners)}."
+                st.markdown(ui.reveal_banner(r["actual"], r["true_regime"], verdict, mood), unsafe_allow_html=True)
+                if not g.get("celebrated"):
+                    g["celebrated"] = True
+                    if mood == "win":
+                        st.balloons()
+                    if r["regime_hit"]["You"]:
+                        st.toast(f"🎯 Volatility call right: {r['true_regime']}!")
+                    streak = 0
+                    for x in reversed(done):
+                        if x["sq_err"]["You"] < x["sq_err"]["Random walk"]:
+                            streak += 1
+                        else:
+                            break
+                    if streak >= 2:
+                        st.toast(f"🔥 {streak} rounds in a row ahead of the random walk!")
                 c1, c2 = st.columns(2)
                 calls = pd.DataFrame({"Call (bp)": pd.Series(r["calls"]).round(2),
                                       "Squared error": pd.Series(r["sq_err"]).round(2)})
-                c1.dataframe(calls)
+                c1.markdown(ui.table(calls), unsafe_allow_html=True)
                 regs = pd.DataFrame({"Regime call": pd.Series(r["regime_calls"]),
                                      "Correct": pd.Series(r["regime_hit"]).map({True: "✅", False: "❌"})})
-                c2.dataframe(regs)
+                c2.markdown(ui.table(regs), unsafe_allow_html=True)
                 probs = game.regime_probs(r["garch_sigma"] ** 2, thr)
                 c2.caption(f"GARCH expected σ = {r['garch_sigma']:.1f} bp → P(Calm, Normal, Stormy) = "
                            + ", ".join(f"{p:.0%}" for p in probs))
                 last = g["i"] + 1 == g["rounds"]
-                if st.button("See final results" if last else "Next round →", type="primary"):
+                if st.button("🏁 See the finish" if last else "Next trading day →", type="primary"):
                     g["i"] += 1
                     g["phase"] = "done" if last else "call"
                     st.rerun()
-            st.progress(len(g["results"]) / g["rounds"])
+            st.progress(len(done) / g["rounds"], text=f"Trading days played: {len(done)} of {g['rounds']}")
+            b1, b2, _ = st.columns([1, 1, 2])
+            if b1.button("🏁 End game now", help="Finish early and see your results for the days played so far.",
+                         disabled=not done):
+                g["rounds"] = len(done)
+                g["phase"] = "done"
+                st.rerun()
+            if b2.button("🏠 Back to title", help="Quit this game without saving it."):
+                del st.session_state["g"]
+                st.rerun()
 
         else:                                                     # phase == "done"
-            mean_tab, reg_tab = game.game_summary(g["results"])
-            st.subheader(f"Final results, {g['name']}")
+            res = g["results"]
+            final = game.race_standings(res)
+            st.markdown(ui.race_track(final, game.race_standings(res[:-1]), len(res), g["rounds"],
+                                      hits_so_far(res), uid="final"), unsafe_allow_html=True)
+            mean_tab, reg_tab = game.game_summary(res)
+            place = list(final.index).index("You") + 1
+            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(place, "🏇")
+            st.subheader(f"{medal} {g['name']}, you finished {place} of {len(final)}")
+            if not g.get("final_cheer"):
+                g["final_cheer"] = True
+                if mean_tab.at["You", "RMSE (bp)"] < mean_tab.at["Random walk", "RMSE (bp)"]:
+                    st.balloons()
             c1, c2 = st.columns(2)
             c1.markdown("**Mean call** (lower RMSE is better)")
-            c1.dataframe(mean_tab.round(3))
+            c1.markdown(ui.table(mean_tab.round(3)), unsafe_allow_html=True)
             c2.markdown("**Volatility regime**")
-            c2.dataframe(reg_tab.assign(**{"Hit rate": reg_tab["Hit rate"].map("{:.0%}".format)}))
-
+            c2.markdown(ui.table(reg_tab.assign(**{"Hit rate": reg_tab["Hit rate"].map("{:.0%}".format)})), unsafe_allow_html=True)
             st.markdown("#### Was it skill?")
-            test = game.skill_test(g["results"])
+            test = game.skill_test(res)
             full_mb = load_table(MAIN, f"scoreboard_mean_{cfg.GAME_SCHEME}_h{cfg.GAME_H}")
             if test is None:
                 st.write("The Diebold–Mariano test is not defined here (too few rounds, or your losses "
@@ -389,32 +458,40 @@ with tab_play:
                          + ("You beat it, **and the difference is significant**." if better and p < 0.05 else
                             "You beat it, but the difference is **not significant**." if better else
                             "The random walk beat you."))
-            if full_mb is not None:
+            if full_mb is not None and g["rounds"] >= 3:
                 chance = game.chance_of_passing(full_mb.at["ols", "DM (SE) vs RW"], len(fc_g), g["rounds"])
                 st.info(f"Even OLS, whose edge over the random walk is clear over {len(fc_g)} forecasts, "
                         f"would pass this test in only about **{chance:.0%}** of {g['rounds']}-round games. "
-                        "Proving forecasting skill takes hundreds of forecasts, which is why the Analyst tab "
+                        "Proving forecasting skill takes hundreds of forecasts, which is why the Research Desk "
                         "uses the full evaluation window.")
 
-            if not g["saved"]:
+            if g["rounds"] < 3:
+                st.caption("Games shorter than 3 rounds are not tested or saved to the leaderboard.")
+            if not g["saved"] and not g.get("demo") and g["rounds"] >= 3:
                 err = save_leaderboard(g, mean_tab, reg_tab)
                 g["saved"] = True
                 if err:
                     st.warning(err)
+            if g.get("demo"):
+                st.caption("Demo games are not saved to the leaderboard.")
             if cfg.LEADERBOARD_PATH.exists():
                 try:
-                    lb = pd.read_csv(cfg.LEADERBOARD_PATH).sort_values("ratio to random walk").head(10)
-                    st.markdown("#### Leaderboard (ratio to random walk, lower is better)")
-                    st.dataframe(lb, hide_index=True)
-                except (OSError, pd.errors.ParserError, KeyError):
+                    lb = (pd.read_csv(cfg.LEADERBOARD_PATH)
+                          .sort_values(["ratio to random walk", "rounds"], ascending=[True, False]).head(10))
+                    st.markdown(ui.leaderboard(lb, highlight=g["name"]), unsafe_allow_html=True)
+                except (OSError, pd.errors.ParserError, KeyError, ValueError):
                     st.caption("Leaderboard file unreadable; it will be recreated by the next game.")
-            if st.button("Play again", type="primary"):
+            b1, b2, _ = st.columns([1, 1, 2])
+            if b1.button("🔁 Play again", type="primary", help="A new game with the same name and settings."):
+                new_game(g["name"], g.get("rounds_chosen", g["rounds"]), g["mode"], g.get("demo", False))
+                st.rerun()
+            if b2.button("🏠 Back to title"):
                 del st.session_state["g"]
                 st.rerun()
 
 
 # =============================================================================== ANALYST
-with tab_analyst:
+if PAGE == "analyst":
     labels = list(RUNS)
     if len(labels) > 1:
         run_label = st.selectbox(
@@ -463,6 +540,26 @@ with tab_analyst:
             st.warning("These numbers differ from the saved reproduce.py output in this folder. "
                        "Rerun `python reproduce.py` (the outputs may come from an older version of the code).")
 
+    # headline cards: who won each race in the current selection
+    mean_models = [m for m in cfg.MEAN_MODELS if m in mb.index]
+    best_m = min(mean_models, key=lambda m: mb.at[m, "RMSE ratio (Theil U)"])
+    u_b, p_b, cw_b = (mb.at[best_m, "RMSE ratio (Theil U)"], mb.at[best_m, "DM (SE) p"],
+                      mb.at[best_m, "CW p (1-sided)"])
+    best_v = min(cfg.VAR_MODELS, key=lambda m: vb.at[m, "QLIKE diff"])
+    d_v, p_v = vb.at[best_v, "QLIKE diff"], vb.at[best_v, "DM (QLIKE) p"]
+    u_a = mb.at["arima", "RMSE ratio (Theil U)"]
+    k1, k2, k3 = st.columns(3)
+    k1.markdown(ui.card("🏆 Race 1 · mean · winner", f"{label(best_m)}  {u_b - 1:+.1%}",
+                        f"RMSE vs the random walk (Theil U {u_b:.3f}). DM p {pval(p_b)}, Clark–West p {pval(cw_b)}.",
+                        "good" if min(p_b, cw_b) < 0.05 and u_b < 1 else "meh"), unsafe_allow_html=True)
+    k2.markdown(ui.card("🏆 Race 2 · volatility · winner", f"{label(best_v)}  {d_v:+.3f}",
+                        f"QLIKE vs the constant variance (negative = better). DM p {pval(p_v)}.",
+                        "good" if p_v < 0.05 and d_v < 0 else "meh"), unsafe_allow_html=True)
+    k3.markdown(ui.card("🐢 Own past only · ARIMA", f"Theil U {u_a:.3f}",
+                        "Ties with or loses to the random walk: past Bund moves do not predict the next one.",
+                        "bad" if u_a >= 1 else "meh"), unsafe_allow_html=True)
+    st.write("")
+
     st.markdown("### Race 1: the conditional mean")
     k = st.columns(4)
     for col, m in zip(k, ("ols", "ols_arx", "arima", "arima_garch")):
@@ -471,13 +568,12 @@ with tab_analyst:
                    help="RMSE relative to the random walk. Below 1 = better than predicting no change.")
     st.markdown(verdict_mean(mb, "ols") + "  \n" + verdict_mean(mb, "arima"))
     t, p = mean_table(mb)
-    st.dataframe(t)
+    st.markdown(ui.table(t), unsafe_allow_html=True)
     st.caption(DM_TEXT + " DM on squared errors; negative = the model beats the random walk. Clark–West is the "
                "right test when the model nests the random walk (OLS and ARIMA do). Hit rate: share of days with "
                "the right sign, days without a move excluded.")
     st.markdown("**Head-to-head** (negative DM = first model better)")
-    st.dataframe(p)
-
+    st.markdown(ui.table(p), unsafe_allow_html=True)
     show = st.select_slider("Days shown in the forecast plots", [60, 120, 250, "all"], value=120)
     models = st.multiselect("Models in the forecast plot", list(cfg.MEAN_MODELS) + ["rw"], ["ols", "arima"],
                             format_func=label)
@@ -486,14 +582,14 @@ with tab_analyst:
     fig.add_scatter(x=sub.index, y=sub["actual"], name="Actual", line=dict(color="#bbbbbb", width=1))
     for m in models:
         fig.add_scatter(x=sub.index, y=sub[m], name=label(m), line=dict(color=COLORS.get(m), width=1.6))
-    st.plotly_chart(fig)
+    st.plotly_chart(ui.style_fig(fig), theme=None)
 
     fig = line_fig("Who is winning? Cumulative squared-error gain over the random walk (rising = model winning)",
                    "cumulative bp²")
     for m in cfg.MEAN_MODELS:
         fig.add_scatter(x=cum.index, y=cum[f"mean_{m}"], name=label(m), line=dict(color=COLORS.get(m)))
     fig.add_hline(y=0, line=dict(color="black", width=0.8))
-    st.plotly_chart(fig)
+    st.plotly_chart(ui.style_fig(fig), theme=None)
 
     st.markdown("### Race 2: the conditional variance")
     k = st.columns(len(VAR_ALL))
@@ -510,12 +606,11 @@ with tab_analyst:
                      + ("a significant difference." if p_ge < 0.05 else "no significant difference."))
     st.markdown("  \n".join(lines))
     t, p = var_table(vb)
-    st.dataframe(t)
+    st.markdown(ui.table(t), unsafe_allow_html=True)
     st.caption("QLIKE (Patton, 2011) = ln σ̂² + Δy²/σ̂², robust to the noise in the squared-change proxy. "
                "DM tests on QLIKE and on squared errors of the variance. GARCH-X (ECB dummy in the variance) is an "
                "appendix extension.")
-    st.dataframe(p)
-
+    st.markdown(ui.table(p), unsafe_allow_html=True)
     subv = vf_a.iloc[-n_eval:] if show == "all" else vf_a.iloc[-n_eval:].iloc[-show:]
     fig = line_fig("Volatility forecasts (σ̂, bp) vs absolute actual change", "bp")
     fig.add_scatter(x=subv.index, y=np.sqrt(subv["proxy"]), name="|Actual change|",
@@ -524,36 +619,37 @@ with tab_analyst:
         if m in subv:
             fig.add_scatter(x=subv.index, y=np.sqrt(subv[m]), name=label(m),
                             line=dict(color=COLORS.get(m), width=1.6))
-    st.plotly_chart(fig)
+    st.plotly_chart(ui.style_fig(fig), theme=None)
 
     fig = line_fig("Cumulative QLIKE gain over the constant variance (rising = model winning)", "cumulative QLIKE")
     for m in VAR_ALL:
         if f"var_{m}" in cum:
             fig.add_scatter(x=cum.index, y=cum[f"var_{m}"], name=label(m), line=dict(color=COLORS.get(m)))
     fig.add_hline(y=0, line=dict(color="black", width=0.8))
-    st.plotly_chart(fig)
+    st.plotly_chart(ui.style_fig(fig), theme=None)
 
     if rd is not None:
-        with st.expander("Days after ECB decisions vs other days (h = 1, descriptive)"):
+        st.markdown("### 🏦 Days after ECB decisions vs other days (h = 1, descriptive)")
+        with st.container():
             cols = [c for c in ("n days", "RMSE rw", "RMSE ols", "RMSE ols_arx", "QLIKE const_var",
                                 "QLIKE garch", "QLIKE ewma") if c in rd]
-            st.dataframe(rd[cols].round(3))
+            st.markdown(ui.table(rd[cols].round(3)), unsafe_allow_html=True)
             st.caption("ECB decisions are announced after the Bundesbank's noon fixing, so they move the next "
                        "day's yield. Overnight US news cannot anticipate them, so OLS's edge should shrink on those "
                        "days. Few days, so descriptive only.")
 
 
 # =============================================================================== DATA
-with tab_data:
+if PAGE == "data":
     eval_start = DF.index[R_MAIN]
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06,
-                        subplot_titles=("German 10-year Bund yield (%)", "Daily change Δy (bp)"))
+                        subplot_titles=("German 10-year Bund yield (%)", "Daily change in the yield (bp)"))
     fig.add_scatter(x=DF.index, y=DF[cfg.LEVEL], name="10y yield", line=dict(color=COLORS["ols"]), row=1, col=1)
-    fig.add_bar(x=DF.index, y=DF[cfg.TARGET], name="Δy", marker_color=COLORS["rw"], row=2, col=1)
+    fig.add_bar(x=DF.index, y=DF[cfg.TARGET], name="Δy", marker_color=COLORS["rw"], marker_line_width=0, row=2, col=1)
     fig.add_vrect(x0=eval_start, x1=DF.index[-1], fillcolor="orange", opacity=0.12, line_width=0,
                   annotation_text="evaluation window (main run)", annotation_position="top left")
     fig.update_layout(height=520, showlegend=False, margin=dict(l=10, r=10, t=40, b=10))
-    st.plotly_chart(fig)
+    st.plotly_chart(ui.style_fig(fig), theme=None)
     st.caption(f"Main run: estimation window {DF.index[0]:%d %b %Y} – {DF.index[R_MAIN - 1]:%d %b %Y} "
                f"({R_MAIN} days); evaluation window {eval_start:%d %b %Y} – {DF.index[-1]:%d %b %Y} "
                f"({len(DF) - R_MAIN} days).")
@@ -567,7 +663,7 @@ with tab_data:
         tab = load_table(MAIN, name)
         if tab is not None:
             st.markdown(f"**{title}**")
-            st.dataframe(tab.round(4))
+            st.markdown(ui.table(tab.round(4)), unsafe_allow_html=True)
     sources = cfg.ROOT / "data" / "SOURCES.md"
     if sources.exists():
         with st.expander("Data sources"):

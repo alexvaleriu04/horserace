@@ -70,5 +70,8 @@ GAME_ROUNDS = (5, 10, 20)         # rounds per game the player can choose
 GAME_DEFAULT_ROUNDS = 10
 GAME_SCHEME, GAME_H = "rolling", 1                # the game replays the main run's one-day forecasts
 GAME_HISTORY_DAYS = 60            # days of history shown before each forecast origin
-GAME_CALL_RANGE = (-25, 25)       # allowed player call in bp (daily changes are whole bp)
+GAME_CALL_RANGE = (-100, 100)     # allowed player call in bp, whole bp (largest daily move in the sample: 30 bp)
 REGIMES = ("Calm", "Normal", "Stormy")            # terciles of |dy| on the estimation window
+GAME_DEMO_ROUNDS = 5              # demo mode: fixed, rule-based days (game.demo_origins), same every take
+APP_COLORS = {"You": "#FF5C8A", "OLS": "#5CE1E6", "ARIMA": "#FFC857", "Random walk": "#9AA6B2",
+              "GARCH": "#5CE1E6", "EWMA": "#FFC857", "Constant variance": "#9AA6B2"}

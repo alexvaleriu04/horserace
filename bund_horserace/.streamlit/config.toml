@@ -1,0 +1,13 @@
+# App theme (read by `streamlit run app.py` from this folder)
+[theme]
+base = "dark"
+primaryColor = "#FF5C8A"
+backgroundColor = "#0E1626"
+secondaryBackgroundColor = "#16233A"
+textColor = "#DCE6F2"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+enableStaticServing = true      # serves static/ (bundled pixel fonts, SIL Open Font Licence)
