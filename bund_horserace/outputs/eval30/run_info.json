@@ -1,0 +1,14 @@
+{
+  "sample_start": "2012-01-02",
+  "sample_end": "2026-11-25",
+  "n_days": 3780,
+  "est_start": "2012-01-02",
+  "est_end": "2022-06-15",
+  "n_est": 2646,
+  "eval_start": "2022-06-16",
+  "eval_end": "2026-11-25",
+  "n_eval": 1134,
+  "eval_share": 0.3,
+  "roll_window": 1890,
+  "roll_window_share_T": 0.5
+}

@@ -1,0 +1,4 @@
+test,p-value
+Ljung-Box(10) p on z,0.989188387534669
+Ljung-Box(10) p on z^2,0.37291457954204466
+ARCH-LM(5) p on z,0.07241444835431839
