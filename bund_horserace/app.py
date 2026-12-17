@@ -460,8 +460,9 @@ if PAGE == "play":
                             "The random walk beat you."))
             if full_mb is not None and g["rounds"] >= 3:
                 chance = game.chance_of_passing(full_mb.at["ols", "DM (SE) vs RW"], len(fc_g), g["rounds"])
+                chance_txt = "less than **1%**" if chance < 0.005 else f"about **{chance:.0%}**"
                 st.info(f"Even OLS, whose edge over the random walk is clear over {len(fc_g)} forecasts, "
-                        f"would pass this test in only about **{chance:.0%}** of {g['rounds']}-round games. "
+                        f"would pass this test in only {chance_txt} of {g['rounds']}-round games. "
                         "Proving forecasting skill takes hundreds of forecasts, which is why the Research Desk "
                         "uses the full evaluation window.")
 
