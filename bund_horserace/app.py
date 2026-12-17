@@ -148,9 +148,10 @@ def bp(x: float) -> str:
 
 
 def pval(p) -> str:
+    """'< 0.001' or '= 0.123', so text reads 'p < 0.001' / 'p = 0.123'."""
     if p is None or pd.isna(p):
-        return "–"
-    return "< 0.001" if p < 0.001 else f"{p:.3f}"
+        return "not available"
+    return "<\u00a00.001" if p < 0.001 else f"=\u00a0{p:.3f}"     # non-breaking space keeps sign and number together
 
 
 def num(x, d=2) -> str:
@@ -454,7 +455,7 @@ if PAGE == "play":
                 dm, p = test
                 better = mean_tab.at["You", "RMSE (bp)"] < mean_tab.at["Random walk", "RMSE (bp)"]
                 st.write(f"Diebold–Mariano test of you vs the random walk (small-sample HLN version, because a "
-                         f"game has so few rounds): DM = {dm:.2f}, p = {pval(p)}. "
+                         f"game has so few rounds): DM = {dm:.2f}, p {pval(p)}. "
                          + ("You beat it, **and the difference is significant**." if better and p < 0.05 else
                             "You beat it, but the difference is **not significant**." if better else
                             "The random walk beat you."))
