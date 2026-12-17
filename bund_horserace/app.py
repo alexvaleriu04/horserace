@@ -494,10 +494,13 @@ if PAGE == "play":
 if PAGE == "analyst":
     labels = list(RUNS)
     if len(labels) > 1:
-        run_label = st.selectbox(
+        def short(lbl: str) -> str:                 # "25% evaluation split · …" -> "25% (main run)"
+            return lbl.split(" evaluation split")[0] + (" (main run)" if "(main run)" in lbl else "")
+        run_label = st.radio(
             "Evaluation split (each run re-selects every model on its own estimation window)", labels,
-            index=list(RUNS.values()).index(MAIN),
+            index=list(RUNS.values()).index(MAIN), horizontal=True, format_func=short,
             help="Extra splits come from `python reproduce.py --eval-share 0.2 --out outputs/eval20` (and 0.3).")
+        st.caption(run_label)
     else:
         run_label = labels[0]
         st.caption(f"Run: {run_label}. For other evaluation splits run "
