@@ -23,4 +23,5 @@ streamlit run app.py         # opens the app at http://localhost:8501
 Windows: run the commands in the Anaconda Prompt (Start menu). Without conda, use
 `py -3.13 -m venv .venv` and `.venv\Scripts\activate` (macOS: `python3.13 -m venv .venv`
 and `source .venv/bin/activate`), then continue from `pip install`.
+
 Optional, for the 20% and 30% evaluation splits in the app: `python reproduce.py --eval-share 0.20 --out outputs/eval20` and `python reproduce.py --eval-share 0.30 --out outputs/eval30`.
