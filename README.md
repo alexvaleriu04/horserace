@@ -1,6 +1,6 @@
 # Forecasting Horserace: German 10y Bund yield
 
-FIN41660 Financial Econometrics group project (UCD Smurfit). Models compete to forecast the
+Financial Econometrics group project. Models compete to forecast the
 daily change in the 10-year Bund yield (mean race) and its variance (volatility race).
 
 Tested with Python 3.14 on macOS.
